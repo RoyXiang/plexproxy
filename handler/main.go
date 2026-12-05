@@ -4,9 +4,6 @@ import (
 	"log"
 	"net/http"
 	"os"
-
-	"github.com/go-chi/chi/v5/middleware"
-	"github.com/gorilla/mux"
 )
 
 var (
@@ -32,26 +29,26 @@ func init() {
 }
 
 func NewRouter() http.Handler {
-	r := mux.NewRouter()
-	r.Use(normalizeMiddleware)
+	mux := http.NewServeMux()
+
+	staticHandler := staticMiddleware(plexClient)
+	mux.Handle("GET /library/media/{key}/chapterImages/{id}", staticHandler)
+	mux.Handle("GET /library/metadata/{key}/art/{id}", staticHandler)
+	mux.Handle("GET /library/metadata/{key}/thumb/{id}", staticHandler)
+	mux.Handle("GET /photo/:/transcode", staticHandler)
+	mux.Handle("GET /web/js/", staticHandler)
+	mux.Handle("GET /web/static/", staticHandler)
+
+	mux.Handle("GET /", dynamicMiddleware(plexClient))
+	mux.Handle("/", plexClient)
+
+	var h http.Handler = mux
+	h = trafficMiddleware(h)
+	h = recovererMiddleware(h)
+	h = wrapMiddleware(h)
 	if !plexClient.NoRequestLogs {
-		r.Use(middleware.Logger)
+		h = loggerMiddleware(h)
 	}
-	r.Use(wrapMiddleware, middleware.Recoverer, trafficMiddleware)
-
-	staticRouter := r.Methods(http.MethodGet).Subrouter()
-	staticRouter.Use(staticMiddleware)
-	staticRouter.Path("/library/media/{key}/chapterImages/{id}").Handler(plexClient)
-	staticRouter.Path("/library/metadata/{key}/art/{id}").Handler(plexClient)
-	staticRouter.Path("/library/metadata/{key}/thumb/{id}").Handler(plexClient)
-	staticRouter.Path("/photo/:/transcode").Handler(plexClient)
-	staticRouter.PathPrefix("/web/js/").Handler(plexClient)
-	staticRouter.PathPrefix("/web/static/").Handler(plexClient)
-
-	dynamicRouter := r.Methods(http.MethodGet).Subrouter()
-	dynamicRouter.Use(dynamicMiddleware)
-	dynamicRouter.PathPrefix("/").Handler(plexClient)
-
-	r.PathPrefix("/").Handler(plexClient)
-	return r
+	h = normalizeMiddleware(h)
+	return h
 }

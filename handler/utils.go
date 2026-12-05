@@ -8,14 +8,50 @@ import (
 	"runtime/debug"
 	"strings"
 
-	"github.com/go-chi/chi/v5/middleware"
+	"github.com/RoyXiang/plexproxy/common"
 )
 
-func wrapResponseWriter(w http.ResponseWriter, protoMajor int) middleware.WrapResponseWriter {
-	if nw, ok := w.(middleware.WrapResponseWriter); ok {
+type responseWriter struct {
+	http.ResponseWriter
+	status      int
+	bytes       int
+	wroteHeader bool
+}
+
+func (w *responseWriter) WriteHeader(code int) {
+	if !w.wroteHeader {
+		w.status = code
+		w.wroteHeader = true
+		w.ResponseWriter.WriteHeader(code)
+	}
+}
+
+func (w *responseWriter) Write(b []byte) (int, error) {
+	if !w.wroteHeader {
+		w.WriteHeader(http.StatusOK)
+	}
+	n, err := w.ResponseWriter.Write(b)
+	w.bytes += n
+	return n, err
+}
+
+func (w *responseWriter) Status() int {
+	return w.status
+}
+
+func (w *responseWriter) BytesWritten() int {
+	return w.bytes
+}
+
+func (w *responseWriter) Unwrap() http.ResponseWriter {
+	return w.ResponseWriter
+}
+
+func wrapResponseWriter(w http.ResponseWriter) *responseWriter {
+	if nw, ok := w.(*responseWriter); ok {
 		return nw
 	}
-	return middleware.NewWrapResponseWriter(w, protoMajor)
+	return &responseWriter{ResponseWriter: w}
 }
 
 func modifyResponse(resp *http.Response) error {
@@ -43,12 +79,7 @@ func proxyErrorHandler(w http.ResponseWriter, r *http.Request, err error) {
 	case context.DeadlineExceeded:
 		w.WriteHeader(http.StatusGatewayTimeout)
 	default:
-		logEntry := middleware.GetLogEntry(r)
-		if logEntry != nil {
-			logEntry.Panic(err, debug.Stack())
-		} else {
-			middleware.PrintPrettyStack(err)
-		}
+		common.GetLogger().Printf("proxy error: %v\n%s", err, debug.Stack())
 		w.WriteHeader(http.StatusInternalServerError)
 	}
 }

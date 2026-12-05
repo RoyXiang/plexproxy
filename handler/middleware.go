@@ -11,6 +11,7 @@ import (
 	"net/http/httputil"
 	"net/url"
 	"path/filepath"
+	"runtime/debug"
 	"strconv"
 	"strings"
 	"time"
@@ -75,6 +76,42 @@ func normalizeMiddleware(next http.Handler) http.Handler {
 	})
 }
 
+func loggerMiddleware(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		ww := wrapResponseWriter(w)
+		start := time.Now()
+		defer func() {
+			status := ww.Status()
+			if status == 0 {
+				status = http.StatusOK
+			}
+			common.GetLogger().Printf(
+				"%s %s %s from %s - %d %dB in %s",
+				r.Method, r.URL.RequestURI(), r.Proto, r.RemoteAddr,
+				status, ww.BytesWritten(), time.Since(start),
+			)
+		}()
+		next.ServeHTTP(ww, r)
+	})
+}
+
+func recovererMiddleware(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		defer func() {
+			if rvr := recover(); rvr != nil {
+				if rvr == http.ErrAbortHandler {
+					panic(rvr)
+				}
+				common.GetLogger().Printf("panic: %v\n%s", rvr, debug.Stack())
+				if r.Header.Get(headerUpgrade) != "websocket" {
+					w.WriteHeader(http.StatusInternalServerError)
+				}
+			}
+		}()
+		next.ServeHTTP(w, r)
+	})
+}
+
 func wrapMiddleware(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if token := r.Header.Get(headerToken); token != "" {
@@ -86,7 +123,7 @@ func wrapMiddleware(next http.Handler) http.Handler {
 			}
 			r = r.WithContext(ctx)
 		}
-		next.ServeHTTP(wrapResponseWriter(w, r.ProtoMajor), r)
+		next.ServeHTTP(wrapResponseWriter(w), r)
 	})
 }
 
@@ -147,6 +184,10 @@ func dynamicMiddleware(next http.Handler) http.Handler {
 
 func cacheMiddleware(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodGet {
+			next.ServeHTTP(w, r)
+			return
+		}
 		ctxValue := r.Context().Value(cacheInfoCtxKey)
 		if ctxValue == nil {
 			next.ServeHTTP(w, r)
@@ -168,7 +209,7 @@ func cacheMiddleware(next http.Handler) http.Handler {
 				resp, _ = http.ReadResponse(reader, r)
 			}
 			if resp == nil {
-				nw := wrapResponseWriter(httptest.NewRecorder(), r.ProtoMajor)
+				nw := wrapResponseWriter(httptest.NewRecorder())
 				next.ServeHTTP(nw, r)
 				resp = nw.Unwrap().(*httptest.ResponseRecorder).Result()
 				defer func() {
