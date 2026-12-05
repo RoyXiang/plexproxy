@@ -233,6 +233,13 @@ func cacheMiddleware(next http.Handler) http.Handler {
 			for k, v := range resp.Header {
 				w.Header()[k] = v
 			}
+			if info.Prefix == cachePrefixStatic && w.Header().Get(headerAccessControlAllowOrigin) != "*" {
+				if origin := r.Header.Get(headerOrigin); origin != "" {
+					w.Header().Set(headerAccessControlAllowOrigin, origin)
+				} else {
+					w.Header().Del(headerAccessControlAllowOrigin)
+				}
+			}
 		}()
 		params := r.URL.Query()
 		switch info.Prefix {
@@ -249,6 +256,9 @@ func cacheMiddleware(next http.Handler) http.Handler {
 				params.Set(headerToken, token.(string))
 			} else {
 				return
+			}
+			if origin := r.Header.Get(headerOrigin); origin != "" {
+				params.Set(headerOrigin, origin)
 			}
 			cache = plexClient.dynamicCache
 		default:

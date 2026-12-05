@@ -68,7 +68,19 @@ func modifyResponse(resp *http.Response) error {
 	default:
 		resp.Header.Set(headerCacheControl, "no-cache, no-store, no-transform, must-revalidate, private, max-age=0, s-maxage=0")
 	}
+	ensureVaryOrigin(resp.Header)
 	return nil
+}
+
+func ensureVaryOrigin(headers http.Header) {
+	for _, v := range headers.Values(headerVary) {
+		for _, field := range strings.Split(v, ",") {
+			if strings.EqualFold(strings.TrimSpace(field), headerOrigin) {
+				return
+			}
+		}
+	}
+	headers.Add(headerVary, headerOrigin)
 }
 
 func proxyErrorHandler(w http.ResponseWriter, r *http.Request, err error) {
