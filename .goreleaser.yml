@@ -1,16 +1,31 @@
 # .goreleaser.yml
-build:
-  env:
-    - CGO_ENABLED=0
-  ldflags:
-    - -s -w
-    - -X "main.Version={{ .Version }}"
-  flags:
-    - -trimpath
+version: 2
+
+builds:
+  - env:
+      - CGO_ENABLED=0
+    goos:
+      - linux
+      - darwin
+      - windows
+    goarch:
+      - amd64
+      - arm64
+      - "386"
+    ldflags:
+      - -s -w
+      - -X "main.Version={{ .Version }}"
+    flags:
+      - -trimpath
 
 archives:
-  -
-    format: binary
+  - formats:
+      - binary
+    name_template: >-
+      {{ .ProjectName }}_{{ .Version }}_{{ .Os }}_{{ .Arch }}
+      {{- with .Arm }}v{{ . }}{{ end }}
+      {{- with .Mips }}_{{ . }}{{ end }}
+      {{- if not (eq .Amd64 "v1") }}{{ .Amd64 }}{{ end }}
 
 release:
   prerelease: auto

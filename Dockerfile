@@ -1,4 +1,4 @@
-FROM golang:1.21 AS builder
+FROM golang:1.27 AS builder
 
 ARG VERSION
 
@@ -10,7 +10,7 @@ COPY . .
 
 RUN go install -v -ldflags "-s -w -X 'main.Version=${VERSION}'" -trimpath
 
-FROM gcr.io/distroless/base-debian11:nonroot
+FROM gcr.io/distroless/static-debian13:nonroot
 
 COPY --from=builder --chown=nonroot /go/bin/plexproxy /usr/local/bin/
 
