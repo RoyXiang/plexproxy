@@ -155,3 +155,19 @@ func getAcceptContentType(r *http.Request) string {
 	}
 	return contentTypeXml
 }
+
+func hasHeaderToken(headers http.Header, key, token string) bool {
+	for _, v := range headers.Values(key) {
+		for _, part := range strings.Split(v, ",") {
+			if strings.EqualFold(strings.TrimSpace(part), token) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+func isWebSocketUpgrade(r *http.Request) bool {
+	return hasHeaderToken(r.Header, headerConnection, "upgrade") &&
+		hasHeaderToken(r.Header, headerUpgrade, "websocket")
+}

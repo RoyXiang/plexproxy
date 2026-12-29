@@ -51,15 +51,23 @@ type PlexClient struct {
 	MulLock common.MultipleLock
 }
 
-// go-plex-client supplies placeholder versions even for account and share
-// lookups authenticated with the server token. Leave version reporting to PMS.
+// go-plex-client attaches hardcoded client metadata (e.g. "Go Plex Client",
+// "0.0.1", "0.0.0", empty X-Plex-Provides) to every request. On plex.tv those
+// headers can overwrite the device or server record tied to X-Plex-Token, so
+// strip all non-authentication X-Plex-* headers on internal plex.tv lookups.
 type plexAPITransport struct{ http.RoundTripper }
 
 func (t plexAPITransport) RoundTrip(r *http.Request) (*http.Response, error) {
-	if strings.EqualFold(r.URL.Hostname(), "plex.tv") {
+	host := strings.ToLower(r.URL.Hostname())
+	if host == "plex.tv" || strings.HasSuffix(host, ".plex.tv") {
 		r = r.Clone(r.Context())
-		r.Header.Del("X-Plex-Version")
-		r.Header.Del("X-Plex-Platform-Version")
+		for k := range r.Header {
+			if strings.HasPrefix(strings.ToLower(k), "x-plex-") &&
+				!strings.EqualFold(k, headerToken) &&
+				!strings.EqualFold(k, headerClientIdentity) {
+				r.Header.Del(k)
+			}
+		}
 	}
 	return t.RoundTripper.RoundTrip(r)
 }
@@ -84,6 +92,8 @@ func NewPlexClient(config PlexConfig) *PlexClient {
 	proxy.ErrorHandler = proxyErrorHandler
 
 	client, _ := plex.New(config.BaseUrl, config.Token)
+	client.ClientIdentifier = "plexproxy"
+	client.Headers.ClientIdentifier = client.ClientIdentifier
 	client.HTTPClient.Transport = plexAPITransport{http.DefaultTransport}
 
 	var plaxtUrl string
