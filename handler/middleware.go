@@ -18,6 +18,7 @@ import (
 
 	"github.com/RoyXiang/plexproxy/common"
 	"github.com/bluele/gcache"
+	"github.com/gorilla/websocket"
 )
 
 var (
@@ -103,7 +104,7 @@ func recovererMiddleware(next http.Handler) http.Handler {
 					panic(rvr)
 				}
 				common.GetLogger().Printf("panic: %v\n%s", rvr, debug.Stack())
-				if r.Header.Get(headerUpgrade) != "websocket" {
+				if !websocket.IsWebSocketUpgrade(r) {
 					w.WriteHeader(http.StatusInternalServerError)
 				}
 			}
@@ -129,6 +130,12 @@ func wrapMiddleware(next http.Handler) http.Handler {
 
 func trafficMiddleware(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		// An upgraded connection owns its socket until disconnect. Never share
+		// its request lock or buffer its handshake in the response cache.
+		if r.Method == http.MethodGet && websocket.IsWebSocketUpgrade(r) {
+			plexClient.ServeHTTP(w, r)
+			return
+		}
 		params := r.URL.Query()
 		if token := r.Header.Get(headerToken); token != "" {
 			params.Set(headerToken, token)
@@ -169,8 +176,6 @@ func dynamicMiddleware(next http.Handler) http.Handler {
 			break
 		default:
 			if rh := r.Header.Get(headerRange); rh != "" {
-				break
-			} else if upgrade := r.Header.Get(headerUpgrade); upgrade == "websocket" {
 				break
 			}
 			ctx := context.WithValue(r.Context(), cacheInfoCtxKey, &cacheInfo{

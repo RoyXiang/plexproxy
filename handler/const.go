@@ -18,7 +18,6 @@ const (
 	headerOrigin                   = "Origin"
 	headerRange                    = "Range"
 	headerVary                     = "Vary"
-	headerUpgrade                  = "Upgrade"
 
 	headerForwardedFor    = "X-Forwarded-For"
 	headerRealIP          = "X-Real-IP"

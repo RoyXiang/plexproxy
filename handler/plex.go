@@ -51,6 +51,19 @@ type PlexClient struct {
 	MulLock common.MultipleLock
 }
 
+// go-plex-client supplies placeholder versions even for account and share
+// lookups authenticated with the server token. Leave version reporting to PMS.
+type plexAPITransport struct{ http.RoundTripper }
+
+func (t plexAPITransport) RoundTrip(r *http.Request) (*http.Response, error) {
+	if strings.EqualFold(r.URL.Hostname(), "plex.tv") {
+		r = r.Clone(r.Context())
+		r.Header.Del("X-Plex-Version")
+		r.Header.Del("X-Plex-Platform-Version")
+	}
+	return t.RoundTripper.RoundTrip(r)
+}
+
 func NewPlexClient(config PlexConfig) *PlexClient {
 	if config.BaseUrl == "" {
 		return nil
@@ -71,6 +84,7 @@ func NewPlexClient(config PlexConfig) *PlexClient {
 	proxy.ErrorHandler = proxyErrorHandler
 
 	client, _ := plex.New(config.BaseUrl, config.Token)
+	client.HTTPClient.Transport = plexAPITransport{http.DefaultTransport}
 
 	var plaxtUrl string
 	u, err = url.Parse(config.PlaxtUrl)
