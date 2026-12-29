@@ -23,15 +23,19 @@ func init() {
 		DisableTranscode: os.Getenv("DISABLE_TRANSCODE"),
 		NoRequestLogs:    os.Getenv("NO_REQUEST_LOGS"),
 	})
-	if plexClient == nil {
-		log.Fatalln("Please configure PLEX_BASEURL as a valid URL at first")
-	}
 }
 
 func NewRouter() http.Handler {
+	if plexClient == nil {
+		log.Fatalln("Please configure PLEX_BASEURL as a valid URL at first")
+	}
 	mux := http.NewServeMux()
 
-	staticHandler := staticMiddleware(plexClient)
+	// Long-lived notification streams bypass traffic locking and response caching.
+	mux.Handle("GET /:/websockets/", plexClient)
+	mux.Handle("GET /:/eventsource/", plexClient)
+
+	staticHandler := trafficMiddleware(staticMiddleware(plexClient))
 	mux.Handle("GET /library/media/{key}/chapterImages/{id}", staticHandler)
 	mux.Handle("GET /library/metadata/{key}/art/{id}", staticHandler)
 	mux.Handle("GET /library/metadata/{key}/thumb/{id}", staticHandler)
@@ -39,11 +43,10 @@ func NewRouter() http.Handler {
 	mux.Handle("GET /web/js/", staticHandler)
 	mux.Handle("GET /web/static/", staticHandler)
 
-	mux.Handle("GET /", dynamicMiddleware(plexClient))
-	mux.Handle("/", plexClient)
+	mux.Handle("GET /", trafficMiddleware(dynamicMiddleware(plexClient)))
+	mux.Handle("/", trafficMiddleware(plexClient))
 
 	var h http.Handler = mux
-	h = trafficMiddleware(h)
 	h = recovererMiddleware(h)
 	h = wrapMiddleware(h)
 	if !plexClient.NoRequestLogs {

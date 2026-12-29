@@ -103,7 +103,7 @@ func recovererMiddleware(next http.Handler) http.Handler {
 					panic(rvr)
 				}
 				common.GetLogger().Printf("panic: %v\n%s", rvr, debug.Stack())
-				if r.Header.Get(headerUpgrade) != "websocket" {
+				if !isWebSocketUpgrade(r) {
 					w.WriteHeader(http.StatusInternalServerError)
 				}
 			}
@@ -170,8 +170,6 @@ func dynamicMiddleware(next http.Handler) http.Handler {
 		default:
 			if rh := r.Header.Get(headerRange); rh != "" {
 				break
-			} else if upgrade := r.Header.Get(headerUpgrade); upgrade == "websocket" {
-				break
 			}
 			ctx := context.WithValue(r.Context(), cacheInfoCtxKey, &cacheInfo{
 				Prefix: cachePrefixDynamic,
@@ -184,7 +182,7 @@ func dynamicMiddleware(next http.Handler) http.Handler {
 
 func cacheMiddleware(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.Method != http.MethodGet {
+		if r.Method != http.MethodGet || isWebSocketUpgrade(r) {
 			next.ServeHTTP(w, r)
 			return
 		}

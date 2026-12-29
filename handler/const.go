@@ -14,11 +14,12 @@ const (
 	headerAcceptLanguage           = "Accept-Language"
 	headerAccessControlAllowOrigin = "Access-Control-Allow-Origin"
 	headerCacheControl             = "Cache-Control"
+	headerConnection               = "Connection"
 	headerContentType              = "Content-Type"
 	headerOrigin                   = "Origin"
 	headerRange                    = "Range"
-	headerVary                     = "Vary"
 	headerUpgrade                  = "Upgrade"
+	headerVary                     = "Vary"
 
 	headerForwardedFor    = "X-Forwarded-For"
 	headerRealIP          = "X-Real-IP"
